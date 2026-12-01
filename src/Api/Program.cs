@@ -17,7 +17,12 @@ var rawConnection = builder.Configuration.GetConnectionString("AppDb") ?? "Data 
 var csb = new SqliteConnectionStringBuilder(rawConnection);
 if (!Path.IsPathRooted(csb.DataSource))
 {
-    var fullPath = Path.Combine(builder.Environment.ContentRootPath, csb.DataSource);
+    var repoRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", ".."));
+    var baseDir = File.Exists(Path.Combine(repoRoot, "CrossApp.sln"))
+        ? repoRoot
+        : builder.Environment.ContentRootPath;
+
+    var fullPath = Path.Combine(baseDir, csb.DataSource);
     Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
     csb.DataSource = fullPath;
 }
