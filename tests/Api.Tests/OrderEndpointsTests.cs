@@ -2,15 +2,44 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Api.Contracts;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 
 namespace Api.Tests;
 
-public sealed class OrderEndpointsTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class ApiTestFactory : WebApplicationFactory<Program>
+{
+    private readonly string _dbPath = Path.Combine(
+        Path.GetTempPath(),
+        $"crossapp_api_test_{Guid.NewGuid():N}.db");
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureAppConfiguration((_, config) =>
+        {
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:AppDb"] = $"Data Source={_dbPath}"
+            });
+        });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (File.Exists(_dbPath))
+        {
+            try { File.Delete(_dbPath); } catch { /* ignore locked file on Windows */ }
+        }
+    }
+}
+
+public sealed class OrderEndpointsTests : IClassFixture<ApiTestFactory>
 {
     private readonly HttpClient _client;
 
-    public OrderEndpointsTests(WebApplicationFactory<Program> factory)
+    public OrderEndpointsTests(ApiTestFactory factory)
     {
         _client = factory.CreateClient();
     }

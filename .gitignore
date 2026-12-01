@@ -488,3 +488,8 @@ secrets.json
 *.tmp
 TestResults/
 
+# Lab 11: SQLite database files
+*.db
+*.db-shm
+*.db-wal
+

@@ -4,19 +4,50 @@ using Api.Infrastructure;
 using Api.Validators;
 using Core.Abstractions;
 using Core.Domain;
-using Core.Storage;
 using FluentValidation;
+using Infrastructure;
+using Infrastructure.Persistence;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var rawConnection = builder.Configuration.GetConnectionString("AppDb") ?? "Data Source=data/app.db";
+var csb = new SqliteConnectionStringBuilder(rawConnection);
+if (!Path.IsPathRooted(csb.DataSource))
+{
+    var fullPath = Path.Combine(builder.Environment.ContentRootPath, csb.DataSource);
+    Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+    csb.DataSource = fullPath;
+}
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails(); // RFC 9457
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddSingleton<IValidator<SaveOrderRequest>, SaveOrderRequestValidator>();
-builder.Services.AddSingleton<IOrderStore>(_ => new InMemoryOrderStore(CreateSeedOrders()));
+builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(csb.ConnectionString));
+builder.Services.AddScoped<IOrderStore, EfOrderStore>();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    if (app.Environment.IsDevelopment())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Database.Migrate();
+
+        if (!db.Orders.Any())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<IOrderStore>();
+            foreach (var seedOrder in CreateSeedOrders())
+            {
+                store.Add(seedOrder);
+            }
+        }
+    }
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();

@@ -152,8 +152,15 @@ CrossApp/
 │   │   ├── Properties/
 │   │   │   └── launchSettings.json      # фіксований порт http://localhost:5080
 │   │   ├── Api.http                     # запити для VS Code REST Client
-│   │   ├── appsettings.json
+│   │   ├── appsettings.json             # ConnectionStrings:AppDb, налаштування логів
 │   │   └── Program.cs
+│   ├── Infrastructure/     # інфраструктурний шар EF Core + SQLite (Лаба 11)
+│   │   ├── Persistence/
+│   │   │   ├── OrderRow.cs              # persistence-модель замовлення
+│   │   │   ├── OrderLineRow.cs          # persistence-модель рядка (1:N)
+│   │   │   └── AppDbContext.cs          # DbContext і Fluent API конфігурація
+│   │   ├── Migrations/                  # EF Core міграції (комітяться в Git)
+│   │   └── EfOrderStore.cs              # реалізація IOrderStore поверх SQLite
 │   └── tests/
 │       ├── Core.Tests/     # проєкт unit-тестів xUnit (net10.0, посилання лише на Core)
 │       │   ├── TestData.cs
@@ -164,6 +171,41 @@ CrossApp/
 │       └── Api.Tests/      # інтеграційні тести на WebApplicationFactory<Program> (Лаба 10)
 │           └── OrderEndpointsTests.cs
 └── CrossApp.sln
+```
+
+---
+
+## Лабораторна робота №11: EF Core + SQLite: міграції, зв'язок 1:N, заміна файлового сховища
+
+### 1. Архітектура та залежності
+* **`Core`** — містить доменні сутності (`Order`, `OrderLine`) та контракт `IOrderStore` (**повністю без EF Core**).
+* **`Infrastructure`** — залежить від `Core` та `Microsoft.EntityFrameworkCore.Sqlite`, реалізує `EfOrderStore` із persistence-моделями `OrderRow` і `OrderLineRow` (`1:N`, каскадне видалення `DeleteBehavior.Cascade`).
+* **`Api`** — залежить від `Core` та `Infrastructure`; реєструє `AppDbContext` і `IOrderStore` як **`Scoped`** (бо `DbContext` не є потокобезпечним).
+
+### 2. Конфігурація підключення до БД
+У `src/Api/appsettings.json` задано ключ:
+```json
+"ConnectionStrings": {
+  "AppDb": "Data Source=data/app.db"
+}
+```
+Відносний шлях у `Program.cs` перетворюється на абсолютний відносно `ContentRootPath` через `Path.Combine`, а каталог `data/` створюється автоматично. Файли `*.db`, `*.db-shm`, `*.db-wal` додані до `.gitignore`.
+
+### 3. Команди міграцій та скидання бази даних
+
+```bash
+# 1. Створити початкову міграцію (один раз після опису моделей)
+dotnet ef migrations add InitialCreate --project src/Infrastructure --startup-project src/Api
+
+# 2. Застосувати міграцію та створити файл БД (data/app.db)
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+
+# 3. Перевірити список міграцій
+dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
+
+# 4. Скинути базу даних (видалити БД і відтворити схему з нуля за міграціями)
+dotnet ef database drop --force --project src/Infrastructure --startup-project src/Api
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
 ```
 
 ---
